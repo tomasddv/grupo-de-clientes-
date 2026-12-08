@@ -7,6 +7,7 @@ from pathlib import Path
 from assistant_service import answer_question, resolve_promoter
 from kpi_source import load_kpi_dataset
 from freshness_source import answer_freshness, freshness_question, load_freshness, promoter_city
+from nabs_prices import answer_nabs_prices, load_nabs_prices, price_question
 
 
 def render_assistant() -> None:
@@ -57,7 +58,7 @@ def render_assistant() -> None:
     last_date = max(dataset["fechas"])
     st.caption(f"Venta diaria actualizada hasta {last_date:%Y-%m-%d}")
 
-    prompt = st.chat_input("Preguntá por clientes, compras, SKU, descuentos o vencimientos")
+    prompt = st.chat_input("Preguntá por clientes, compras, SKU, descuentos, vencimientos o escalonadas")
     if prompt:
         if freshness_question(prompt):
             try:
@@ -72,6 +73,12 @@ def render_assistant() -> None:
                         st.session_state["assistant_freshness_code"] = code
             except Exception as exc:
                 answer, detail = f"No pude consultar las fechas de Frescura en Drive: {exc}", None
+            st.session_state.setdefault("kpi_assistant_history", []).append((prompt, answer, detail))
+        elif price_question(prompt):
+            try:
+                answer, detail = answer_nabs_prices(prompt, load_nabs_prices())
+            except Exception as exc:
+                answer, detail = f"No pude consultar la escalonada NABS en Drive: {exc}", None
             st.session_state.setdefault("kpi_assistant_history", []).append((prompt, answer, detail))
         else:
             _answer_sales_prompt(prompt, dataset, selected)
