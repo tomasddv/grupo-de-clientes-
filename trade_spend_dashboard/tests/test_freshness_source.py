@@ -7,7 +7,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from freshness_source import answer_freshness, freshness_question, parse_freshness
+from freshness_source import answer_freshness, freshness_question, parse_freshness, promoter_city
 
 
 class FreshnessSourceTest(unittest.TestCase):
@@ -44,6 +44,26 @@ class FreshnessSourceTest(unittest.TestCase):
         answer, detail, code = answer_freshness("fecha de 99999", lots, "51290")
         self.assertIn("No encontré", answer)
         self.assertIsNone(detail)
+
+    def test_city_keeps_stock_and_dates_separate(self):
+        lots = pd.DataFrame([
+            {"Ciudad": "Trelew", "Código": "29743", "Producto": "QUILMES 1890 CAN X24 473CC", "Stock lote": 8, "Vencimiento": pd.Timestamp("2027-06-07")},
+            {"Ciudad": "Madryn", "Código": "29743", "Producto": "QUILMES 1890 CAN X24 473CC", "Stock lote": 11, "Vencimiento": pd.Timestamp("2027-06-23")},
+        ])
+        answer, detail, _ = answer_freshness("fecha de 29743", lots, city="Trelew")
+        self.assertIn("en Trelew", answer)
+        self.assertEqual(detail["Stock lote"].tolist(), [8])
+        self.assertEqual(detail["Vencimiento"].tolist(), ["07/06/2027"])
+
+    def test_promoter_city_from_supervisor(self):
+        promoters = pd.DataFrame([
+            {"promotor": "NICASTRO LUCAS", "supervisor": "ISMAEL BRUNO"},
+            {"promotor": "MARIANO HERRERA", "supervisor": "CASCO HERNAN"},
+            {"promotor": "SIN MAPEO", "supervisor": "OTROS"},
+        ])
+        self.assertEqual(promoter_city("NICASTRO LUCAS", promoters), "Trelew")
+        self.assertEqual(promoter_city("MARIANO HERRERA", promoters), "Madryn")
+        self.assertIsNone(promoter_city("SIN MAPEO", promoters))
 
 
 if __name__ == "__main__":

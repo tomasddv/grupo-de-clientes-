@@ -13,6 +13,12 @@ from chat_queries import normalize_text
 
 
 FRESHNESS_FOLDER_URL = "https://drive.google.com/drive/folders/1cukgXLUaPsEDK_yD7tSwgaBFZAbiDUot"
+SUPERVISOR_CITY = {"ISMAEL BRUNO": "Trelew", "CASCO HERNAN": "Madryn"}
+
+
+def promoter_city(promoter: str, promoters: pd.DataFrame) -> str | None:
+    matches = promoters.loc[promoters["promotor"].eq(promoter), "supervisor"].dropna().unique()
+    return SUPERVISOR_CITY.get(str(matches[0]).upper()) if len(matches) == 1 else None
 
 
 def parse_freshness(name: str, content: bytes) -> pd.DataFrame:
@@ -66,7 +72,9 @@ def freshness_question(question: str) -> bool:
     return bool(re.search(r"\b(vence|vencen|vencimiento|vencimientos|caduca|caducidad|frescura|fecha|fechas)\b", normalize_text(question)))
 
 
-def answer_freshness(question: str, lots: pd.DataFrame, previous_code: str | None = None) -> tuple[str, pd.DataFrame | None, str | None]:
+def answer_freshness(question: str, lots: pd.DataFrame, previous_code: str | None = None, city: str | None = None) -> tuple[str, pd.DataFrame | None, str | None]:
+    if city:
+        lots = lots[lots["Ciudad"].str.casefold().eq(city.casefold())].copy()
     normalized = normalize_text(question)
     codes = set(lots["Código"].astype(str))
     numbers = re.findall(r"\b\d{3,}\b", normalized)
@@ -97,6 +105,8 @@ def answer_freshness(question: str, lots: pd.DataFrame, previous_code: str | Non
         return "Decime el código de producto de Frescura o su descripción completa para consultar los vencimientos.", None, None
     result = lots[lots["Código"].astype(str).eq(code)].sort_values("Vencimiento").copy()
     if result.empty:
-        return f"No hay lotes con stock y fecha de vencimiento para el código {code} en Frescura.", None, code
+        location = f" en {city}" if city else ""
+        return f"No hay lotes con stock y fecha de vencimiento para el código {code}{location} en Frescura.", None, code
     result["Vencimiento"] = result["Vencimiento"].dt.strftime("%d/%m/%Y")
-    return f"Frescura registra {len(result)} lote(s) con stock para {code} - {result.iloc[0]['Producto']}. Estos son sus vencimientos:", result.reset_index(drop=True), code
+    location = f" en {city}" if city else ""
+    return f"Frescura registra {len(result)} lote(s) con stock{location} para {code} - {result.iloc[0]['Producto']}. Estos son sus vencimientos:", result.reset_index(drop=True), code

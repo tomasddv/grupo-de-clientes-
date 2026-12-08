@@ -6,7 +6,7 @@ from pathlib import Path
 
 from assistant_service import answer_question, resolve_promoter
 from kpi_source import load_kpi_dataset
-from freshness_source import answer_freshness, freshness_question, load_freshness
+from freshness_source import answer_freshness, freshness_question, load_freshness, promoter_city
 
 
 def render_assistant() -> None:
@@ -50,7 +50,7 @@ def render_assistant() -> None:
     col_name, col_change = st.columns([3, 1])
     col_name.write(f"**Promotor:** {selected}")
     if col_change.button("Cambiar"):
-        for key in ("kpi_assistant_promoter", "kpi_assistant_context", "kpi_assistant_history"):
+        for key in ("kpi_assistant_promoter", "kpi_assistant_context", "kpi_assistant_history", "assistant_freshness_code"):
             st.session_state.pop(key, None)
         st.rerun()
 
@@ -61,11 +61,15 @@ def render_assistant() -> None:
     if prompt:
         if freshness_question(prompt):
             try:
-                answer, detail, code = answer_freshness(
-                    prompt, load_freshness(), st.session_state.get("assistant_freshness_code")
-                )
-                if code:
-                    st.session_state["assistant_freshness_code"] = code
+                city = promoter_city(selected, promoters)
+                if city is None:
+                    answer, detail = "No pude determinar tu ciudad para consultar Frescura sin mezclar stock de otras plazas.", None
+                else:
+                    answer, detail, code = answer_freshness(
+                        prompt, load_freshness(), st.session_state.get("assistant_freshness_code"), city=city
+                    )
+                    if code:
+                        st.session_state["assistant_freshness_code"] = code
             except Exception as exc:
                 answer, detail = f"No pude consultar las fechas de Frescura en Drive: {exc}", None
             st.session_state.setdefault("kpi_assistant_history", []).append((prompt, answer, detail))
