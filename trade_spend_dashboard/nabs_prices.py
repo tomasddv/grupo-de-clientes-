@@ -74,8 +74,6 @@ def price_question(question: str) -> bool:
 def answer_nabs_prices(question: str, prices: pd.DataFrame) -> tuple[str, pd.DataFrame | None]:
     text = normalize_text(question).replace(",", ".")
     quantity = re.search(r"\b(\d+)\s*bultos?\b", text)
-    if quantity:
-        prices = prices[prices["Bultos"].eq(int(quantity.group(1)))]
     if "bajo drop" in text:
         prices = prices[prices["Drop"].eq("Bajo drop")]
     elif "alto drop" in text:
@@ -94,7 +92,22 @@ def answer_nabs_prices(question: str, prices: pd.DataFrame) -> tuple[str, pd.Dat
     selected = prices[prices.apply(matches, axis=1)].copy()
     if selected.empty:
         return "No encontré esa marca, presentación o cantidad de bultos en la escalonada NABS disponible.", None
+    unavailable = 0
+    if quantity:
+        requested = int(quantity.group(1))
+        groups = selected[["Categoría", "Producto", "Drop"]].drop_duplicates()
+        selected = selected[selected["Bultos"].ge(requested)]
+        unavailable = len(groups) - selected.groupby(["Categoría", "Producto", "Drop"]).ngroups
+        if selected.empty:
+            return f"No hay un escalón de {requested} bultos o superior para ese producto en la tabla NABS. No aplicaré un tramo inferior.", None
+        selected = selected.loc[selected.groupby(["Categoría", "Producto", "Drop"])["Bultos"].idxmin()].copy()
     selected = selected.sort_values(["Categoría", "Producto", "Drop", "Bultos"]).reset_index(drop=True)
     selected["Costo"] = selected["Costo"].map(lambda value: f"$ {value:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."))
     selected["Sugerido"] = selected["Sugerido"].map(lambda value: f"$ {value:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."))
-    return "Esta es la escalonada NABS del Resumen Precios, con costo y sugerido por bultos:", selected
+    if quantity:
+        note = f" Para {requested} bultos tomé el siguiente escalón disponible hacia arriba en cada producto y drop."
+        if unavailable:
+            note += f" {unavailable} combinación(es) no tienen un escalón suficiente y se omitieron."
+    else:
+        note = ""
+    return "Esta es la escalonada NABS del Resumen Precios, con costo y sugerido por bultos:" + note, selected

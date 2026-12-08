@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import openpyxl
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -46,6 +47,19 @@ class NabsPricesTest(unittest.TestCase):
         self.assertEqual(detail["Drop"].tolist(), ["Alto drop"])
         answer, detail = answer_nabs_prices("escalonada red bull", self.prices)
         self.assertIn("No encontré", answer)
+        self.assertIsNone(detail)
+
+    def test_quantity_uses_next_tier_per_drop(self):
+        prices = pd.DataFrame([
+            {"Categoría": "GASEOSAS VALUE", "Drop": drop, "Producto": "MIRINDA 2,25LTS", "Bultos": tier, "Costo": 2000, "Sugerido": 2600}
+            for drop, tiers in [("Bajo drop", [1, 2, 6]), ("Alto drop", [1, 5, 10])]
+            for tier in tiers
+        ])
+        answer, detail = answer_nabs_prices("precio de 3 bultos de mirinda 2,25", prices)
+        self.assertIn("siguiente escalón", answer)
+        self.assertEqual(set(detail["Bultos"]), {5, 6})
+        answer, detail = answer_nabs_prices("precio de 11 bultos de mirinda 2,25", prices)
+        self.assertIn("No hay un escalón", answer)
         self.assertIsNone(detail)
 
 
