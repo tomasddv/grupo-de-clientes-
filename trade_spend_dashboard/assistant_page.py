@@ -6,6 +6,7 @@ from pathlib import Path
 
 from assistant_service import answer_question, resolve_promoter
 from kpi_source import load_kpi_dataset
+from freshness_source import answer_freshness, freshness_question, load_freshness
 
 
 def render_assistant() -> None:
@@ -56,23 +57,20 @@ def render_assistant() -> None:
     last_date = max(dataset["fechas"])
     st.caption(f"Venta diaria actualizada hasta {last_date:%Y-%m-%d}")
 
-    prompt = st.chat_input("Preguntá por clientes, compras, SKU o descuentos")
+    prompt = st.chat_input("Preguntá por clientes, compras, SKU, descuentos o vencimientos")
     if prompt:
-        try:
-            load_discounts = st.session_state["assistant_discount_loader"]
-            data_dir = Path(st.session_state["assistant_discount_dir"])
-            discounts, _ = load_discounts()
-            extras_path = data_dir / "consulta_extra_discounts.csv"
-            if extras_path.exists():
-                discounts = pd.concat([discounts, pd.read_csv(extras_path, dtype=str).fillna("")], ignore_index=True)
-        except Exception as exc:
-            st.error(f"No se pudieron cargar los descuentos: {exc}")
-            st.stop()
-        answer, detail, context = answer_question(
-            prompt, dataset, st.session_state.get("kpi_assistant_context"), fixed_promoter=selected, discounts=discounts
-        )
-        st.session_state["kpi_assistant_context"] = context
-        st.session_state.setdefault("kpi_assistant_history", []).append((prompt, answer, detail))
+        if freshness_question(prompt):
+            try:
+                answer, detail, code = answer_freshness(
+                    prompt, load_freshness(), st.session_state.get("assistant_freshness_code")
+                )
+                if code:
+                    st.session_state["assistant_freshness_code"] = code
+            except Exception as exc:
+                answer, detail = f"No pude consultar las fechas de Frescura en Drive: {exc}", None
+            st.session_state.setdefault("kpi_assistant_history", []).append((prompt, answer, detail))
+        else:
+            _answer_sales_prompt(prompt, dataset, selected)
 
     for question, answer, detail in st.session_state.get("kpi_assistant_history", []):
         with st.chat_message("user"):
@@ -81,3 +79,21 @@ def render_assistant() -> None:
             st.write(answer)
             if detail is not None and not detail.empty:
                 st.dataframe(detail, use_container_width=True, hide_index=True)
+
+
+def _answer_sales_prompt(prompt: str, dataset: dict, selected: str) -> None:
+    try:
+        load_discounts = st.session_state["assistant_discount_loader"]
+        data_dir = Path(st.session_state["assistant_discount_dir"])
+        discounts, _ = load_discounts()
+        extras_path = data_dir / "consulta_extra_discounts.csv"
+        if extras_path.exists():
+            discounts = pd.concat([discounts, pd.read_csv(extras_path, dtype=str).fillna("")], ignore_index=True)
+    except Exception as exc:
+        st.error(f"No se pudieron cargar los descuentos: {exc}")
+        st.stop()
+    answer, detail, context = answer_question(
+        prompt, dataset, st.session_state.get("kpi_assistant_context"), fixed_promoter=selected, discounts=discounts
+    )
+    st.session_state["kpi_assistant_context"] = context
+    st.session_state.setdefault("kpi_assistant_history", []).append((prompt, answer, detail))
