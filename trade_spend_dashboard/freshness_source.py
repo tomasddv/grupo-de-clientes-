@@ -63,20 +63,35 @@ def load_freshness() -> pd.DataFrame:
 
 
 def freshness_question(question: str) -> bool:
-    return bool(re.search(r"\b(vence|vencen|vencimiento|vencimientos|caduca|caducidad|frescura)\b", normalize_text(question)))
+    return bool(re.search(r"\b(vence|vencen|vencimiento|vencimientos|caduca|caducidad|frescura|fecha|fechas)\b", normalize_text(question)))
 
 
 def answer_freshness(question: str, lots: pd.DataFrame, previous_code: str | None = None) -> tuple[str, pd.DataFrame | None, str | None]:
     normalized = normalize_text(question)
     codes = set(lots["Código"].astype(str))
-    code = next((token for token in re.findall(r"\b\d{3,}\b", normalized) if token in codes), None)
+    numbers = re.findall(r"\b\d{3,}\b", normalized)
+    code = next((token for token in numbers if token in codes), None)
     if code is None:
         names = lots[["Código", "Producto"]].drop_duplicates()
-        matches = names[names["Producto"].map(lambda value: len(normalize_text(value)) >= 4 and normalize_text(value) in normalized)]
+        query = re.sub(r"\b(fecha|fechas|de|del|la|el|los|las|cuando|vence|vencen|vencimiento|vencimientos|frescura)\b", " ", normalized)
+        query_tokens = set(re.findall(r"\b[a-z0-9]+\b", query))
+        if "laton" in query_tokens or "latones" in query_tokens:
+            query_tokens.difference_update({"laton", "latones"})
+            query_tokens.add("710")
+        if "lata" in query_tokens and "269" in query_tokens:
+            query_tokens.discard("lata")
+        def matches_product(value: str) -> bool:
+            product = normalize_text(value)
+            product_tokens = set(re.findall(r"\b[a-z0-9]+\b", product))
+            product_tokens.update(re.findall(r"\b(\d+)(?:cc|ml)\b", product))
+            return bool(query_tokens) and query_tokens.issubset(product_tokens)
+        matches = names[names["Producto"].map(matches_product)]
         if matches["Código"].nunique() == 1:
             code = str(matches.iloc[0]["Código"])
         elif matches["Código"].nunique() > 1:
-            return "Encontré varios códigos para ese producto. Indicame el código de Frescura para ver sus vencimientos.", matches.rename(columns={"Código": "Código", "Producto": "Producto"}), None
+            return "Encontré varios códigos para ese producto. Indicame cuál querés consultar.", matches.reset_index(drop=True), None
+    if code is None and numbers and len(numbers[0]) >= 5:
+        return f"No encontré el código {numbers[0]} con stock y vencimiento en Frescura.", None, None
     code = code or previous_code
     if code is None:
         return "Decime el código de producto de Frescura o su descripción completa para consultar los vencimientos.", None, None
