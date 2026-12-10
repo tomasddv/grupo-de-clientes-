@@ -100,6 +100,8 @@ def find_sku(question: str, options) -> str | None:
         return "RED BULL TODOS"
     if re.search(r"\bmich(?:e|a)?lob\b", normalized):
         return "MICHELOB ULTRA TODOS"
+    if re.search(r"\bandes(?:\s+origen)?\b", normalized) and not re.search(r"\beco\s+de\s+los\s+andes\b", normalized):
+        return "ANDES ORIGEN TODOS"
     aliases = {
         "pure gold": "PURE GOLD TODOS",
         "pepsi black": "PEPSI BLACK TODOS",

@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 import pandas as pd
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -41,6 +42,18 @@ class SkuCaliberTest(unittest.TestCase):
         self.assertEqual(find_sku("compradores de quilmes 269", options), "QUILMES 269")
         self.assertEqual(find_sku("compradores de qulmes 473", options), "QUILMES 473")
         self.assertEqual(find_sku("compradores de Brahma 269", options), "BRAHMA 269")
+
+    def test_andes_origen_group(self):
+        sales = self.sales.iloc[:0].copy()
+        for code, description, brand in [
+            ("31206", "ANDES ORIGEN RUBIA 710", "ANDES ORIGEN RUBIA"),
+            ("900481", "COMBO LATONES MIX", ""),
+            ("2439", "ECO DE LOS ANDES AGUA", "AGUAS ECO"),
+        ]:
+            sales.loc[len(sales)] = ["1", code, description, brand, "", description, brand, description]
+        with patch("kpi_matching.andes_combo_codes", return_value={"900481"}):
+            self.assertEqual(sku_selection_mask(sales, ["ANDES ORIGEN TODOS"]).tolist(), [True, True, False])
+        self.assertEqual(find_sku("clientes de Andes", ["Todos", "ANDES ORIGEN TODOS"]), "ANDES ORIGEN TODOS")
 
 
 if __name__ == "__main__":

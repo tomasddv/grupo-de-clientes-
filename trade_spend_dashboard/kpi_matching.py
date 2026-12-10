@@ -1,10 +1,28 @@
 import re
+from functools import lru_cache
+from io import StringIO
+from time import time
+from urllib.request import urlopen
 
 import pandas as pd
 
 from kpi_data import MICHELOB_710_COMBO_CODES, focus_sales, sin_alcohol_mask
 
 COMBO_OPTION_PREFIX = "COMBO/PROMO: "
+COMBO_CATALOG_URL = "https://raw.githubusercontent.com/tomasddv/caffitastream/main/combo_componentes.csv"
+
+
+@lru_cache(maxsize=2)
+def andes_combo_codes(refresh_bucket: int) -> set[str]:
+    try:
+        with urlopen(COMBO_CATALOG_URL, timeout=5) as response:
+            catalog = pd.read_csv(StringIO(response.read().decode("utf-8-sig")), dtype=str).fillna("")
+        if not {"codigo", "marca", "descripcion"}.issubset(catalog.columns):
+            return set()
+    except (OSError, UnicodeError, ValueError):
+        return set()
+    andes = catalog["marca"].str.upper().str.startswith("ANDES ORIGEN") | catalog["descripcion"].str.upper().str.contains(r"\bANDES\s+ORIGEN\b", regex=True)
+    return set(catalog.loc[andes, "codigo"])
 
 
 def non_buyer_clients(filtered: pd.DataFrame, rutas_base: pd.DataFrame, route_group: str):
@@ -185,6 +203,7 @@ def sku_options_for_business(ventas_df: pd.DataFrame, business: str):
         special_options.append("SIN ALCOHOL TODOS")
     if business in ("Todos", "CZA"):
         special_options.append("269 TODOS")
+        special_options.append("ANDES ORIGEN TODOS")
     special_options.extend(dynamic_combo_promo_options(ventas_df if business != "Todos" else scoped))
     values = list(dict.fromkeys(special_options + values))
     return ["Todos"] + values
@@ -267,7 +286,7 @@ def sku_selection_mask(ventas_df: pd.DataFrame, selected_skus: list[str]):
     unified_brand = ventas_df.get("marca_unificada", pd.Series("", index=ventas_df.index)).fillna("").str.upper()
     search_text = ventas_df.get("sku_search_text", pd.Series("", index=ventas_df.index)).fillna("").str.upper()
     selected_upper = {str(sku).upper() for sku in selected_skus}
-    virtual_prefixes = ("PURE GOLD", "GATORADE", "PEPSI BLACK", "SIN ALCOHOL", "269 TODOS")
+    virtual_prefixes = ("PURE GOLD", "GATORADE", "PEPSI BLACK", "SIN ALCOHOL", "269 TODOS", "ANDES ORIGEN TODOS")
     calibrated = [selection for sku in selected_skus if (selection := brand_caliber_selection(str(sku)))]
     combo_descriptions = selected_combo_descriptions(selected_skus)
     combo_option_prefix_upper = COMBO_OPTION_PREFIX.upper()
@@ -380,6 +399,11 @@ def sku_selection_mask(ventas_df: pd.DataFrame, selected_skus: list[str]):
     if "269 TODOS" in selected_upper_without_combos:
         codes = ventas_df.get("articulo_codigo", pd.Series("", index=ventas_df.index)).fillna("").astype(str)
         mask = mask | brand_caliber_mask(ventas_df, "BRAHMA", "269") | brand_caliber_mask(ventas_df, "QUILMES", "269") | codes.eq("900473")
+    if "ANDES ORIGEN TODOS" in selected_upper_without_combos:
+        mask = mask | brand.str.startswith("ANDES ORIGEN") | unified_brand.str.startswith("ANDES ORIGEN")
+        mask = mask | search_text.str.contains(r"\bANDES\s+ORIGEN\b", regex=True, na=False)
+        mask = mask | (beer_combo_mask(search_text) & search_text.str.contains(r"\bANDES\b", regex=True, na=False) & ~search_text.str.contains(r"\bECO(?:\s+DE\s+LOS)?\s+ANDES\b|\bAGUA\b", regex=True, na=False))
+        mask = mask | ventas_df.get("articulo_codigo", pd.Series("", index=ventas_df.index)).astype(str).isin(andes_combo_codes(int(time() // 600)))
 
     if latones_selected:
         mask = mask | latones_combo_mask(search_text)
