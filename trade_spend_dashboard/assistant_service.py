@@ -73,6 +73,20 @@ def discount_answer(request: tuple[float, str, str], discounts: pd.DataFrame, sc
         return "¿Buscás el descuento de VALUE LITRO o VALUE LATA?", None
     if discounts is None or discounts.empty:
         return "No tengo cargada la tabla de descuentos para responder esta consulta.", None
+    if "tiers" in discounts.columns:
+        import json
+        segment_mask=discounts["segmento"].eq(segment)
+        if segment != "CORE" or subsegment != "CORE":
+            segment_mask &= discounts["subsegmento"].eq(subsegment)
+        rows=discounts[segment_mask].copy()
+        rows=rows[rows["estado"].eq("verified")]
+        rows=rows[rows["tiers"].map(lambda v:any(abs(float(t["pct"])-percentage)<1e-8 for t in json.loads(v)))]
+        cartera=scope[["cliente","promotor","grupo_ruta"]].drop_duplicates("cliente").copy()
+        cartera["cliente"]=cartera["cliente"].astype(str)
+        detail=rows.drop(columns=["promotor"],errors="ignore").merge(cartera,on="cliente")
+        detail=detail[["cliente","fantasia","promotor","grupo_ruta","accion_id","descripcion","escalas","tope"]].drop_duplicates()
+        detail=detail.rename(columns={"cliente":"Cliente","fantasia":"Nombre fantasía","promotor":"Promotor","grupo_ruta":"Grupo ruta","accion_id":"Acción","descripcion":"Descripción","escalas":"Escalas","tope":"Tope"})
+        return f"{detail['Cliente'].nunique()} clientes de {owner} pertenecen a grupos con alguna escala de {percentage:g}% en {segment} {subsegment}. No se suman descuentos; respetá producto, bultos y tope.", detail
     rows = discounts.copy()
     rows["cliente"] = rows["cliente"].astype(str).str.replace(r"\.0$", "", regex=True).str.strip()
     rows["porcentaje_total"] = pd.to_numeric(rows["porcentaje_total"], errors="coerce")

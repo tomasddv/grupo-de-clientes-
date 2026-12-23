@@ -95,14 +95,11 @@ def render_assistant() -> None:
 def _answer_sales_prompt(prompt: str, dataset: dict, selected: str) -> None:
     try:
         load_discounts = st.session_state["assistant_discount_loader"]
-        data_dir = Path(st.session_state["assistant_discount_dir"])
         discounts, _ = load_discounts()
-        extras_path = data_dir / "consulta_extra_discounts.csv"
-        if extras_path.exists():
-            discounts = pd.concat([discounts, pd.read_csv(extras_path, dtype=str).fillna("")], ignore_index=True)
-    except Exception as exc:
-        st.error(f"No se pudieron cargar los descuentos: {exc}")
-        st.stop()
+    except Exception:
+        # Sales, freshness and price sources do not depend on the discount snapshot.
+        # The assistant will report that discounts are unavailable for discount questions.
+        discounts = pd.DataFrame()
     answer, detail, context = answer_question(
         prompt, dataset, st.session_state.get("kpi_assistant_context"), fixed_promoter=selected, discounts=discounts
     )

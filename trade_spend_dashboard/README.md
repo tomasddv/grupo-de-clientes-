@@ -1,24 +1,24 @@
 # Dashboard Trade Spend
 
-Dashboard Streamlit para controlar acciones comerciales VALUE y CORE desde archivos alimentados por Drive.
+Dashboard Streamlit para consultar acciones comerciales y sus grupos, escalas y topes. La fuente compartida de descuentos es el relevamiento verificado de Chess en el repositorio consultaacciones.
 
 ## Que muestra
 
 - Alertas si cambian acciones, grupos o clientes dentro de grupos.
-- VALUE separado en `LITRO` y `LATA`.
-- CORE usando solo `Beneficio máximo`.
+- Acciones por producto y grupo, escalas completas, vigencia, topes y renovación.
+- Segmentos CORE, VALUE y otras acciones (clasificación orientativa por grupos de producto explícitos; no se suman beneficios).
 - Filtros por supervisor, promotor y ruta cuando esos campos existan en el maestro de clientes.
-- Tabla por cliente con codigo, fantasia/razon social y porcentaje total.
+- Tabla por cliente con código, fantasía, acción y escalas exactas.
 
 ## Datos esperados
 
-El dashboard lee estos CSV:
+Los siguientes CSV son históricos y se conservan para compatibilidad con las herramientas de importación anteriores. No se presentan como descuentos vigentes:
 
 - `client_percentages.csv`
 - `group_summary.csv`
 - `alerts.csv`
 
-Si no hay URLs configuradas en `.streamlit/secrets.toml`, usa los archivos locales en `data/processed`.
+Las asignaciones de vendedor/ruta del CSV anterior se muestran etiquetadas como históricas.
 
 ## Ejecucion local
 
@@ -35,11 +35,11 @@ Para crear un segundo link solo de consulta por codigo de cliente en Streamlit C
 trade_spend_dashboard/consulta_cliente.py
 ```
 
-Esta app lee los mismos CSV de Drive y muestra una pantalla simple para celular con CORE, VALUE LITRO y VALUE LATA por cliente.
+Esta app lee el mismo snapshot de Chess que el tablero de escritorio y muestra una pantalla simple para celular con acciones, productos y escalas por cliente.
 
 La pantalla incluye un boton hacia el asistente de compradores y no compradores. Cada promotor ingresa su nombre completo o codigo de vendedor; las respuestas se limitan a su cartera. Esto identifica la cartera, pero no autentica a la persona: cualquiera que conozca un nombre o codigo puede consultarla. El asistente consulta la venta diaria, rutas, auxiliares y plantilla de clientes de Drive con las mismas reglas de SKU/focos del tablero de promotores. Los IDs de los archivos se pueden reemplazar en `[kpi_file_ids]` si cambian. Los datos quedan en cache durante una hora; para pruebas locales se puede usar `KPI_DATA_DIR`.
 
-El asistente tambien cruza la cartera con los porcentajes de Consulta Cliente. Por ejemplo, puede listar quienes tienen 30,5% de descuento en VALUE LITRO. El archivo de descuentos no separa el calibre 710 cc: al preguntar por latones 710, el resultado se identifica como VALUE LITRO/laton, no como un descuento exclusivo para 710.
+El asistente cruza la cartera con las acciones verificadas y puede listar quiénes pertenecen a grupos con una escala determinada en un segmento conocido. No promete un descuento sin cantidad, producto y tope.
 
 Tambien permite preguntar si un cliente de la cartera compro y cual fue su ultima compra, usando el codigo o el nombre de fantasia. Busca en la venta diaria disponible e informa el periodo verificado; si no hay compra en ese periodo, no afirma que el cliente nunca compro. Los nombres de fantasia repetidos requieren indicar el codigo.
 
@@ -59,9 +59,9 @@ CSV iniciales subidos:
 - `trade_spend_group_summary.csv`: `1yJGeYgMPrgy1xS9JIKQAjg1yIM0xn_Hj`
 - `trade_spend_alerts.csv`: `1-wpjd-DgpM4H0RknUPa-UkOKdmptwlKH`
 
-## Actualizacion diaria
+## Flujo histórico de actualización CSV
 
-El flujo recomendado es:
+Este flujo generaba el snapshot anterior:
 
 1. `scripts/prepare_snapshot.py` toma los excels generados desde Chess ERP.
 2. Genera los tres CSV limpios.
@@ -69,3 +69,7 @@ El flujo recomendado es:
 4. Streamlit vuelve a leerlos y muestra las alertas.
 
 El scraping/login del ERP debe correr con credenciales en variables de entorno o secrets; no se deben guardar usuarios ni claves dentro del repositorio.
+
+### Descuentos: relevamiento completo de Chess
+
+Las dos aplicaciones usan el snapshot verificado de `tomasddv/consultaacciones/main/data/verified_actions.json` como fuente común de acciones vigentes y grupos. El asistente comercial conserva las demás fuentes de ventas, precios y frescura en Drive; los descuentos de noviembre no se anexan al relevamiento nuevo. Los filtros de supervisor/promotor/ruta usan asignaciones históricas y están identificados como tales. No se combinan porcentajes de distintas acciones. Si la fuente verificada no está disponible, no se muestra el descuento antiguo como vigente. Si una membresía sigue pendiente (grupo 2996 al 22/12/2026), se muestra la ficha y su escala por separado con alerta de cobertura, sin evaluar aptitud del cliente.
